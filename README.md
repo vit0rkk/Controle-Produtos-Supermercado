@@ -2,26 +2,27 @@
 
 Projeto desenvolvido em grupo para a disciplina de **Programação Orientada a Objetos (POO)**, do curso de Sistemas de Informação do IFMA – Campus Monte Castelo.
 
-O sistema permite gerenciar produtos, consultar o estoque e registrar vendas, realizando a baixa automática das quantidades vendidas e mantendo o registro das movimentações.
+É uma **aplicação desktop** (janela JavaFX) que permite cadastrar produtos, consultar o estoque e registrar vendas, com baixa automática das quantidades vendidas e registro das movimentações de estoque.
 
 ## Funcionalidades
 
 - Cadastro e consulta de produtos.
-- Visualização e organização dos produtos em estoque.
-- Pesquisa e filtragem de produtos na interface.
-- Registro de vendas com atualização automática do estoque.
+- Visualização e organização dos produtos em estoque, com indicadores (valor total em estoque, quantidade de produtos, estoque baixo e zerados).
+- Pesquisa por nome ou código de barras e ordenação por qualquer coluna da tabela.
+- Registro de vendas na frente de caixa, com atualização automática do estoque.
 - Validação da quantidade disponível antes de concluir uma venda.
-- Registro das movimentações de estoque.
+- Registro das movimentações de estoque: **ENTRADA** (estoque inicial no cadastro) e **SAIDA** (vendas).
 - Testes automatizados para verificar as principais regras de negócio.
 
 ## Tecnologias utilizadas
 
-- **Java 26:** linguagem de programação.
-- **Spring Boot:** estrutura principal da aplicação.
-- **Spring Data JPA:** persistência e acesso aos dados.
-- **Maven:** gerenciamento de dependências e execução do projeto.
-- **H2 Database:** banco de dados.
-- **HTML, CSS e JavaScript:** desenvolvimento da interface.
+- **Java 25 (ou superior):** linguagem de programação.
+- **JavaFX:** interface gráfica desktop (janelas, tabelas e formulários), estilizada com `estilo.css`.
+- **Spring Boot:** gerenciamento dos objetos (injeção de dependências) e configuração da aplicação.
+- **Spring Data JPA / Hibernate:** persistência e acesso aos dados.
+- **H2 Database:** banco de dados gravado em arquivo local.
+- **Maven (Maven Wrapper):** gerenciamento de dependências, compilação e execução.
+- **JUnit 5 e Mockito:** testes automatizados.
 
 ## Estrutura do projeto
 
@@ -29,22 +30,30 @@ O sistema permite gerenciar produtos, consultar o estoque e registrar vendas, re
 src/
 ├── main/
 │   ├── java/com/equipe/Supermercado/
-│   │   ├── controller/  # Endpoints da aplicação
-│   │   ├── dto/         # Objetos de transferência de dados
-│   │   ├── model/       # Entidades do sistema
+│   │   ├── exception/   # Exceções de regra de negócio
+│   │   ├── model/       # Entidades (Produto, Movimentacao, TipoMovimentacao)
 │   │   ├── repository/  # Acesso ao banco de dados
 │   │   ├── service/     # Regras de negócio
-│   │   └── SupermercadoApplication.java
+│   │   ├── ui/          # Páginas da interface (Produtos, Cadastro, Caixa)
+│   │   ├── SupermercadoApplication.java  # Ponto de entrada
+│   │   └── TelaPrincipal.java            # Janela principal JavaFX
 │   └── resources/
-│       ├── static/      # Interface web
-│       └── application.properties
+│       ├── estilo.css                    # Estilos da interface
+│       └── application.properties        # Configuração do banco
 └── test/
-    └── java/            # Testes automatizados
+    └── java/            # Testes automatizados (model e service)
 ```
 
-## Como executar
+## Pré-requisitos:
 
-**Pré-requisitos:** Git e JDK 26, conforme configurado no `pom.xml`.
+- **JDK 25 ou superior** (confirme com `java -version`). A variável de ambiente `JAVA_HOME` deve apontar para esse JDK.
+- **Git** (para clonar o repositório).
+- **Ambiente gráfico**: o sistema abre uma janela, então não funciona em terminal sem interface (servidor, WSL sem suporte gráfico etc.).
+- **Conexão com a internet** na primeira execução, para o Maven baixar as dependências.
+
+Não é preciso instalar o Maven: o projeto já inclui o Maven Wrapper (`mvnw` / `mvnw.cmd`).
+
+## Como compilar e executar
 
 1. Clone o repositório:
 
@@ -58,23 +67,48 @@ src/
    cd Controle-Produtos-Supermercado
    ```
 
-3. Inicie a aplicação:
+3. **Compile** o projeto (baixa as dependências e compila o código):
 
-   **Linux:**
+   **Linux / macOS:**
    ```bash
-   ./mvnw spring-boot:run
+   chmod +x mvnw      # só na primeira vez, se der "permission denied"
+   ./mvnw clean compile
    ```
 
    **Windows (CMD ou PowerShell):**
    ```bash
+   mvnw.cmd clean compile
+   ```
+
+   Ao final deve aparecer `BUILD SUCCESS`.
+
+4. **Execute** a aplicação (a janela do sistema será aberta):
+
+   **Linux / macOS:**
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+   **Windows:**
+   ```bash
    mvnw.cmd spring-boot:run
    ```
 
-4. Acesse a aplicação no navegador:
+   Para encerrar, feche a janela (ou pressione `Ctrl + C` no terminal).
 
-   http://localhost:8080
+> O comando `spring-boot:run` já compila o que for necessário, então o passo 3 serve para conferir se o projeto compila sem erros.
 
-Para encerrar a aplicação, pressione `Ctrl + C` no terminal.
+### Problemas comuns
+
+| Mensagem / sintoma | Causa e solução |
+|---|---|
+| `JAVA_HOME not found` / `JAVA_HOME is not defined correctly` | Defina `JAVA_HOME` apontando para a pasta do JDK 25+. |
+| `release version 25 not supported` ou `invalid target release` | O JDK instalado é mais antigo que o 25. Instale o JDK 25 ou superior. |
+| `Permission denied` ao rodar `./mvnw` | Execute `chmod +x mvnw`. |
+| Erro de conexão ao baixar dependências | Verifique a internet/proxy; o Maven precisa acessar o Maven Central na primeira execução. |
+| Nenhuma janela aparece / erro de display | O computador precisa de ambiente gráfico. |
+| `Database may be already in use` | O sistema já está aberto em outra janela. Feche-o antes de abrir de novo. |
+
 
 ## Testes automatizados
 
@@ -90,22 +124,18 @@ No Windows:
 mvnw.cmd test
 ```
 
-Os testes verificam comportamentos dos serviços, incluindo validações de produtos, quantidades inválidas e tentativas de venda sem estoque suficiente.
+Os testes verificam o comportamento da entidade `Produto` e dos serviços: validações de cadastro (nome, código, preço, estoque e código duplicado), registro de movimentações de entrada e saída, quantidades inválidas (nula, zero ou negativa) e tentativas de venda sem estoque suficiente. O teste de contexto da aplicação usa um banco H2 **em memória**, sem alterar os dados reais.
 
 ## Banco de dados
 
-O projeto utiliza o H2 Database, configurado para armazenar os dados em arquivo local.
+O projeto usa o H2, gravado em arquivo local. Na primeira execução, os arquivos `dados_supermercado.mv.db` (e arquivos auxiliares) são criados **na pasta de onde a aplicação foi iniciada**, e as tabelas `produtos` e `movimentacoes` são criadas automaticamente.
 
-Para acessar o console do banco, com a aplicação em execução, abra:
-
-http://localhost:8080/h2-console
-
-Utilize as seguintes configurações:
-
-- **JDBC URL:** `jdbc:h2:file:./dados_supermercado`
-- **Usuário:** `sa`
-- **Senha:** deixe o campo vazio.
-
+- **Zerar os dados:** feche a aplicação e apague os arquivos `dados_supermercado*`.
+- **Ver as tabelas:** o sistema não possui mais console web. Com a aplicação **fechada**, use uma ferramenta como DBeaver ou o DataGrip com estas configurações:
+  - **JDBC URL:** `jdbc:h2:file:./dados_supermercado` (ajuste o caminho para a pasta do projeto)
+  - **Usuário:** `sa`
+  - **Senha:** vazia.
+  
 ## Equipe
 
 | Integrante | Responsabilidade |
