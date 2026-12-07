@@ -19,8 +19,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.equipe.Supermercado.exception.DadosInvalidosException;
+import com.equipe.Supermercado.exception.EstoqueInsuficienteException;
+import com.equipe.Supermercado.exception.ProdutoNaoEncontradoException;
 import com.equipe.Supermercado.model.Movimentacao;
 import com.equipe.Supermercado.model.Produto;
+import com.equipe.Supermercado.model.TipoMovimentacao;
 import com.equipe.Supermercado.repository.MovimentacaoRepository;
 import com.equipe.Supermercado.repository.ProdutoRepository;
 
@@ -61,8 +65,8 @@ class EstoqueServiceTest {
     void consultaDeProdutoInexistenteLancaErro() {
         when(produtoRepository.findByCodigoBarras("000")).thenReturn(Optional.empty());
 
-        IllegalArgumentException erro = assertThrows(
-                IllegalArgumentException.class,
+        ProdutoNaoEncontradoException erro = assertThrows(
+                ProdutoNaoEncontradoException.class,
                 () -> service.obterQuantidadePorCodigo("000"));
         assertTrue(erro.getMessage().contains("não encontrado"));
     }
@@ -72,7 +76,7 @@ class EstoqueServiceTest {
     @Test
     void saidaValidaDescontaEstoqueERegistraMovimentacao() {
         Produto p = produtoComEstoque(10);
-        when(produtoRepository.findByCodigoBarras(CODIGO)).thenReturn(Optional.of(p));
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
         when(produtoRepository.save(any(Produto.class))).thenAnswer(i -> i.getArgument(0));
 
         Produto resultado = service.processarSaidaFrenteCaixa(CODIGO, 3);
@@ -82,7 +86,7 @@ class EstoqueServiceTest {
         ArgumentCaptor<Movimentacao> captor = ArgumentCaptor.forClass(Movimentacao.class);
         verify(movimentacaoRepository).save(captor.capture());
         Movimentacao mov = captor.getValue();
-        assertEquals("SAIDA", mov.getTipo());
+        assertEquals(TipoMovimentacao.SAIDA, mov.getTipo());
         assertEquals(3, mov.getQuantidade());
         assertSame(p, mov.getProduto());
     }
@@ -90,7 +94,7 @@ class EstoqueServiceTest {
     @Test
     void permiteVenderTodoOEstoqueDisponivel() {
         Produto p = produtoComEstoque(5);
-        when(produtoRepository.findByCodigoBarras(CODIGO)).thenReturn(Optional.of(p));
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
         when(produtoRepository.save(any(Produto.class))).thenAnswer(i -> i.getArgument(0));
 
         Produto resultado = service.processarSaidaFrenteCaixa(CODIGO, 5);
@@ -100,27 +104,37 @@ class EstoqueServiceTest {
 
     @Test
     void rejeitaQuantidadeZero() {
-        IllegalArgumentException erro = assertThrows(
-                IllegalArgumentException.class,
+        DadosInvalidosException erro = assertThrows(
+                DadosInvalidosException.class,
                 () -> service.processarSaidaFrenteCaixa(CODIGO, 0));
         assertEquals("A quantidade da venda deve ser maior que zero!", erro.getMessage());
-        verify(produtoRepository, never()).findByCodigoBarras(any());
+        verify(produtoRepository, never()).buscarParaAtualizacao(any());
         verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
     }
 
     @Test
     void rejeitaQuantidadeNegativa() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(DadosInvalidosException.class,
                 () -> service.processarSaidaFrenteCaixa(CODIGO, -2));
         verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
     }
 
     @Test
-    void rejeitaProdutoNaoCadastrado() {
-        when(produtoRepository.findByCodigoBarras("000")).thenReturn(Optional.empty());
+    void rejeitaQuantidadeNula() {
+        DadosInvalidosException erro = assertThrows(
+                DadosInvalidosException.class,
+                () -> service.processarSaidaFrenteCaixa(CODIGO, null));
+        assertEquals("A quantidade da venda deve ser maior que zero!", erro.getMessage());
+        verify(produtoRepository, never()).buscarParaAtualizacao(any());
+        verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
+    }
 
-        IllegalArgumentException erro = assertThrows(
-                IllegalArgumentException.class,
+    @Test
+    void rejeitaProdutoNaoCadastrado() {
+        when(produtoRepository.buscarParaAtualizacao("000")).thenReturn(Optional.empty());
+
+        ProdutoNaoEncontradoException erro = assertThrows(
+                ProdutoNaoEncontradoException.class,
                 () -> service.processarSaidaFrenteCaixa("000", 1));
         assertEquals("Produto não cadastrado no sistema!", erro.getMessage());
         verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
@@ -128,11 +142,11 @@ class EstoqueServiceTest {
 
     @Test
     void bloqueiaVendaQuandoEstoqueZerado() {
-        when(produtoRepository.findByCodigoBarras(CODIGO))
+        when(produtoRepository.buscarParaAtualizacao(CODIGO))
                 .thenReturn(Optional.of(produtoComEstoque(0)));
 
-        IllegalArgumentException erro = assertThrows(
-                IllegalArgumentException.class,
+        EstoqueInsuficienteException erro = assertThrows(
+                EstoqueInsuficienteException.class,
                 () -> service.processarSaidaFrenteCaixa(CODIGO, 1));
         assertTrue(erro.getMessage().contains("sem estoque"));
         verify(produtoRepository, never()).save(any(Produto.class));
@@ -142,13 +156,76 @@ class EstoqueServiceTest {
     @Test
     void bloqueiaVendaQuandoEstoqueInsuficiente() {
         Produto p = produtoComEstoque(2);
-        when(produtoRepository.findByCodigoBarras(CODIGO)).thenReturn(Optional.of(p));
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
 
-        IllegalArgumentException erro = assertThrows(
-                IllegalArgumentException.class,
+        EstoqueInsuficienteException erro = assertThrows(
+                EstoqueInsuficienteException.class,
                 () -> service.processarSaidaFrenteCaixa(CODIGO, 5));
         assertTrue(erro.getMessage().contains("Estoque insuficiente"));
         assertEquals(2, p.getQuantidadeEstoque());
+        verify(produtoRepository, never()).save(any(Produto.class));
+        verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
+    }
+
+    // ---------- processarEntrada (reposição) ----------
+
+    @Test
+    void entradaValidaSomaEstoqueERegistraMovimentacao() {
+        Produto p = produtoComEstoque(10);
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
+        when(produtoRepository.save(any(Produto.class))).thenAnswer(i -> i.getArgument(0));
+
+        Produto resultado = service.processarEntrada(CODIGO, 15);
+
+        assertEquals(25, resultado.getQuantidadeEstoque());
+
+        ArgumentCaptor<Movimentacao> captor = ArgumentCaptor.forClass(Movimentacao.class);
+        verify(movimentacaoRepository).save(captor.capture());
+        Movimentacao mov = captor.getValue();
+        assertEquals(TipoMovimentacao.ENTRADA, mov.getTipo());
+        assertEquals(15, mov.getQuantidade());
+        assertSame(p, mov.getProduto());
+    }
+
+    @Test
+    void entradaPermiteReporProdutoComEstoqueZerado() {
+        Produto p = produtoComEstoque(0);
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
+        when(produtoRepository.save(any(Produto.class))).thenAnswer(i -> i.getArgument(0));
+
+        Produto resultado = service.processarEntrada(CODIGO, 8);
+
+        assertEquals(8, resultado.getQuantidadeEstoque());
+    }
+
+    @Test
+    void entradaRejeitaQuantidadeNulaZeroOuNegativa() {
+        assertThrows(DadosInvalidosException.class, () -> service.processarEntrada(CODIGO, null));
+        assertThrows(DadosInvalidosException.class, () -> service.processarEntrada(CODIGO, 0));
+        DadosInvalidosException erro = assertThrows(
+                DadosInvalidosException.class, () -> service.processarEntrada(CODIGO, -4));
+        assertEquals("A quantidade da reposição deve ser maior que zero!", erro.getMessage());
+        verify(produtoRepository, never()).buscarParaAtualizacao(any());
+        verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
+    }
+
+    @Test
+    void entradaRejeitaProdutoNaoCadastrado() {
+        when(produtoRepository.buscarParaAtualizacao("000")).thenReturn(Optional.empty());
+
+        ProdutoNaoEncontradoException erro = assertThrows(
+                ProdutoNaoEncontradoException.class, () -> service.processarEntrada("000", 5));
+        assertEquals("Produto não cadastrado no sistema!", erro.getMessage());
+        verify(produtoRepository, never()).save(any(Produto.class));
+        verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
+    }
+
+    @Test
+    void entradaQueEstouraOLimiteNaoSalvaNada() {
+        Produto p = produtoComEstoque(Integer.MAX_VALUE);
+        when(produtoRepository.buscarParaAtualizacao(CODIGO)).thenReturn(Optional.of(p));
+
+        assertThrows(DadosInvalidosException.class, () -> service.processarEntrada(CODIGO, 1));
         verify(produtoRepository, never()).save(any(Produto.class));
         verify(movimentacaoRepository, never()).save(any(Movimentacao.class));
     }
